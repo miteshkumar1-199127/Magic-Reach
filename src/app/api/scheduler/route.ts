@@ -213,6 +213,8 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const action = searchParams.get('action')
+    const userId = searchParams.get('userId')
+    const businessId = searchParams.get('businessId')
 
     if (action === 'process') {
       // Manually trigger processing of scheduled posts
@@ -224,10 +226,40 @@ export async function GET(request: NextRequest) {
         data: result
       })
     } else {
+      // Build where clause for user-specific or business-specific data
+      let whereClause: any = {
+        status: 'pending'
+      }
+
+      if (userId) {
+        // Find schedules through user's businesses
+        const userBusinesses = await prisma.business.findMany({
+          where: { userId },
+          select: { id: true }
+        })
+        
+        if (userBusinesses.length > 0) {
+          whereClause.businessId = {
+            in: userBusinesses.map(b => b.id)
+          }
+        } else {
+          // If user has no businesses, return empty result
+          return NextResponse.json({
+            success: true,
+            data: {
+              pendingDue: 0,
+              upcomingSchedules: []
+            }
+          })
+        }
+      } else if (businessId) {
+        whereClause.businessId = businessId
+      }
+
       // Return status of pending schedules
       const pendingCount = await prisma.schedule.count({
         where: {
-          status: 'pending',
+          ...whereClause,
           scheduledAt: {
             lte: new Date()
           }
@@ -236,7 +268,7 @@ export async function GET(request: NextRequest) {
 
       const upcomingSchedules = await prisma.schedule.findMany({
         where: {
-          status: 'pending',
+          ...whereClause,
           scheduledAt: {
             gt: new Date()
           }
@@ -246,6 +278,11 @@ export async function GET(request: NextRequest) {
             select: {
               title: true,
               caption: true
+            }
+          },
+          business: {
+            select: {
+              name: true
             }
           }
         },
@@ -264,7 +301,8 @@ export async function GET(request: NextRequest) {
             postTitle: schedule.post.title,
             platform: schedule.platform,
             scheduledAt: schedule.scheduledAt,
-            timeUntilPublish: Math.max(0, schedule.scheduledAt.getTime() - Date.now())
+            timeUntilPublish: Math.max(0, schedule.scheduledAt.getTime() - Date.now()),
+            businessName: schedule.business.name
           }))
         }
       })

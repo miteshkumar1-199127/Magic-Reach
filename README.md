@@ -1,6 +1,6 @@
-# SMB Social Assistant
+# MagicReach
 
-A comprehensive social media management tool designed for small and medium businesses to streamline their social media presence across multiple platforms.
+A comprehensive AI-powered social media management platform designed for businesses to streamline their social media presence across multiple platforms.
 
 ## Features
 
@@ -22,7 +22,7 @@ A comprehensive social media management tool designed for small and medium busin
 ## Project Structure
 
 ```
-smb-social-assistant/
+magicreach/
 ├── src/
 │   ├── app/                    # Next.js App Router pages
 │   │   ├── api/auth/          # NextAuth.js API routes
@@ -84,7 +84,7 @@ The application uses SQLite with Prisma and includes the following models:
 1. **Clone the repository**
    ```bash
    git clone <repository-url>
-   cd smb-social-assistant
+   cd magicreach
    ```
 
 2. **Install dependencies**

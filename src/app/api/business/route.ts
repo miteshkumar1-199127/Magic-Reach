@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { PrismaClient } from '@prisma/client'
+import { getServerSession } from 'next-auth/next'
+import { authOptions } from '../auth/[...nextauth]/route'
 
 const prisma = new PrismaClient()
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { name, industry, description, website, socialGoals, targetAudience, contentTypes } = body
+    const { name, industry, description, website, socialGoals, targetAudience, contentTypes, catalogueItems } = body
 
     // Validate required fields
     if (!name || !industry || !description || !targetAudience) {
@@ -16,7 +18,37 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Create business profile
+    // Find or create a default demo user for immediate functionality
+    let demoUser = await prisma.user.findUnique({
+      where: { email: 'demo@example.com' }
+    })
+
+    if (!demoUser) {
+      // Create demo user if it doesn't exist
+      const bcrypt = require('bcryptjs')
+      const hashedPassword = await bcrypt.hash('demo123', 12)
+      
+      demoUser = await prisma.user.create({
+        data: {
+          email: 'demo@example.com',
+          password: hashedPassword,
+          name: 'Demo User'
+        }
+      })
+    }
+
+    // Try to get the current user session, but fall back to demo user if not available
+    let userId = demoUser.id
+    try {
+      const session = await getServerSession(authOptions)
+      if (session && session.user?.id) {
+        userId = session.user.id
+      }
+    } catch (error) {
+      console.log('Session not available, using demo user')
+    }
+
+    // Create business profile associated with the user (or demo user)
     const business = await prisma.business.create({
       data: {
         name,
@@ -26,10 +58,30 @@ export async function POST(request: NextRequest) {
         socialGoals: JSON.stringify(socialGoals || []),
         targetAudience,
         contentTypes: JSON.stringify(contentTypes || []),
+        catalogue: JSON.stringify(catalogueItems || []),
+        userId: userId,
         createdAt: new Date(),
         updatedAt: new Date()
       }
     })
+
+    // Create individual catalogue items if provided
+    if (catalogueItems && catalogueItems.length > 0) {
+      const catalogueItemsData = catalogueItems.map((item: any) => ({
+        name: item.name,
+        description: item.description || null,
+        category: item.category || null,
+        price: item.price || null,
+        imageUrl: item.imageUrl || null,
+        businessId: business.id,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      }))
+
+      await prisma.catalogueItem.createMany({
+        data: catalogueItemsData
+      })
+    }
 
     // Trigger webhook for business registration
     await triggerWebhook('business.registered', {
@@ -65,41 +117,71 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
+    // Get the current user session
+    const session = await getServerSession(authOptions)
+    
+    if (!session || !session.user?.id) {
+      return NextResponse.json(
+        { error: 'Authentication required' },
+        { status: 401 }
+      )
+    }
+
     const { searchParams } = new URL(request.url)
     const businessId = searchParams.get('businessId')
 
-    if (!businessId) {
-      return NextResponse.json(
-        { error: 'Business ID is required' },
-        { status: 400 }
-      )
-    }
+    if (businessId) {
+      // Get specific business - ensure it belongs to the current user
+      const business = await prisma.business.findFirst({
+        where: { 
+          id: businessId,
+          userId: session.user.id
+        }
+      })
 
-    const business = await prisma.business.findUnique({
-      where: { id: businessId }
-    })
-
-    if (!business) {
-      return NextResponse.json(
-        { error: 'Business not found' },
-        { status: 404 }
-      )
-    }
-
-    return NextResponse.json({
-      success: true,
-      business: {
-        id: business.id,
-        name: business.name,
-        industry: business.industry,
-        description: business.description,
-        website: business.website,
-        socialGoals: JSON.parse(business.socialGoals),
-        targetAudience: business.targetAudience,
-        contentTypes: JSON.parse(business.contentTypes),
-        createdAt: business.createdAt
+      if (!business) {
+        return NextResponse.json(
+          { error: 'Business not found' },
+          { status: 404 }
+        )
       }
-    })
+
+      return NextResponse.json({
+        success: true,
+        business: {
+          id: business.id,
+          name: business.name,
+          industry: business.industry,
+          description: business.description,
+          website: business.website,
+          socialGoals: JSON.parse(business.socialGoals),
+          targetAudience: business.targetAudience,
+          contentTypes: JSON.parse(business.contentTypes),
+          createdAt: business.createdAt
+        }
+      })
+    } else {
+      // Get all businesses for the current user
+      const businesses = await prisma.business.findMany({
+        where: { userId: session.user.id },
+        orderBy: { createdAt: 'desc' }
+      })
+
+      return NextResponse.json({
+        success: true,
+        businesses: businesses.map(business => ({
+          id: business.id,
+          name: business.name,
+          industry: business.industry,
+          description: business.description,
+          website: business.website,
+          socialGoals: JSON.parse(business.socialGoals),
+          targetAudience: business.targetAudience,
+          contentTypes: JSON.parse(business.contentTypes),
+          createdAt: business.createdAt
+        }))
+      })
+    }
 
   } catch (error) {
     console.error('Business fetch error:', error)

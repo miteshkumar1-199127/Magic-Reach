@@ -1,6 +1,110 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { PrismaClient } from '@prisma/client'
 
-// Predefined post ideas for different business categories
+const prisma = new PrismaClient()
+
+// Helper function to get current time context
+function getTimeContext() {
+  const now = new Date()
+  const hour = now.getHours()
+  const day = now.getDay() // 0 = Sunday, 1 = Monday, etc.
+  const month = now.getMonth() // 0 = January, 1 = February, etc.
+  
+  let timeOfDay = 'morning'
+  if (hour >= 12 && hour < 17) timeOfDay = 'afternoon'
+  else if (hour >= 17) timeOfDay = 'evening'
+  
+  const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 
+                     'July', 'August', 'September', 'October', 'November', 'December']
+  
+  return {
+    timeOfDay,
+    dayName: dayNames[day],
+    monthName: monthNames[month],
+    isWeekend: day === 0 || day === 6,
+    isHoliday: false // Could be enhanced with holiday detection
+  }
+}
+
+// Helper function to generate personalized content based on catalogue
+function generatePersonalizedIdeas(business: any, catalogueItems: any[], timeContext: any) {
+  const ideas = []
+  
+  if (catalogueItems.length > 0) {
+    // Product/Service spotlight ideas
+    const randomItem = catalogueItems[Math.floor(Math.random() * catalogueItems.length)]
+    ideas.push({
+      title: `${timeContext.dayName} Spotlight: ${randomItem.name}`,
+      caption: `✨ ${timeContext.dayName} spotlight on our ${randomItem.name}! ${randomItem.description || 'One of our most popular offerings.'} ${randomItem.price ? `Starting at $${randomItem.price}` : ''} Perfect for your ${timeContext.timeOfDay}! What questions do you have about this ${randomItem.category || 'offering'}?`,
+      hashtags: `#${timeContext.dayName}Spotlight #${randomItem.name.replace(/\s+/g, '')} #${randomItem.category || 'Featured'} #${business.industry.replace(/\s+/g, '')} #Quality #${timeContext.timeOfDay}Vibes #CustomerFavorite #Local #SmallBusiness #Featured`
+    })
+    
+    // Behind the scenes with products
+    ideas.push({
+      title: `Behind the Scenes: Creating ${randomItem.name}`,
+      caption: `👀 Ever wondered how we create our ${randomItem.name}? Here's a peek behind the scenes! ${randomItem.description || 'Each one is crafted with care and attention to detail.'} Our team puts passion into every ${randomItem.category || 'product'} we make. What would you like to see more of?`,
+      hashtags: `#BehindTheScenes #${randomItem.name.replace(/\s+/g, '')} #Craftsmanship #Process #TeamWork #Quality #${business.industry.replace(/\s+/g, '')} #Passion #MadeWithLove #SmallBusiness`
+    })
+    
+    // Customer testimonial template
+    const testimonialItem = catalogueItems[Math.floor(Math.random() * catalogueItems.length)]
+    ideas.push({
+      title: `Customer Love: ${testimonialItem.name}`,
+      caption: `❤️ "Just tried the ${testimonialItem.name} and it exceeded my expectations! ${testimonialItem.description || 'Absolutely amazing quality.'}" - Happy Customer. Stories like this make our ${timeContext.timeOfDay} brighter! Share your experience with us! 🌟`,
+      hashtags: `#CustomerLove #${testimonialItem.name.replace(/\s+/g, '')} #Testimonial #HappyCustomers #Quality #${business.industry.replace(/\s+/g, '')} #Reviews #Satisfaction #Community #ThankYou`
+    })
+  }
+  
+  // Time-based contextual ideas
+  if (timeContext.timeOfDay === 'morning') {
+    ideas.push({
+      title: `Good Morning from ${business.name}!`,
+      caption: `☀️ Good morning! Starting your ${timeContext.dayName} right with ${business.description.split('.')[0]}. ${timeContext.isWeekend ? 'Hope you\'re enjoying your weekend!' : 'Ready to make this week amazing!'} What are your plans for today?`,
+      hashtags: `#GoodMorning #${timeContext.dayName}Vibes #${business.industry.replace(/\s+/g, '')} #NewDay #Motivation #Community #${business.name.replace(/\s+/g, '')} #LocalBusiness #StartYourDay #Positive`
+    })
+  } else if (timeContext.timeOfDay === 'evening') {
+    ideas.push({
+      title: `${timeContext.dayName} Evening Reflection`,
+      caption: `🌅 As we wrap up this ${timeContext.dayName}, we're grateful for our amazing community! ${business.description.split('.')[0]} and we love being part of your ${timeContext.dayName}. How was your day? Share with us below! ✨`,
+      hashtags: `#${timeContext.dayName}Evening #Grateful #Community #Reflection #${business.industry.replace(/\s+/g, '')} #ThankYou #LocalSupport #EndOfDay #Blessed #${business.name.replace(/\s+/g, '')}`
+    })
+  }
+  
+  // Industry-specific seasonal content
+  const seasonalIdea = generateSeasonalContent(business, timeContext)
+  if (seasonalIdea) ideas.push(seasonalIdea)
+  
+  return ideas
+}
+
+// Helper function to generate seasonal content
+function generateSeasonalContent(business: any, timeContext: any) {
+  const month = timeContext.monthName.toLowerCase()
+  const industry = business.industry.toLowerCase()
+  
+  // Spring content (March, April, May)
+  if (['march', 'april', 'may'].includes(month)) {
+    if (industry.includes('restaurant') || industry.includes('food')) {
+      return {
+        title: 'Spring Fresh Menu',
+        caption: `🌸 Spring is here and so are fresh, seasonal flavors! Our ${timeContext.monthName} specials feature the best of spring ingredients. What's your favorite spring flavor? Come taste the season with us! 🌿`,
+        hashtags: `#SpringFresh #SeasonalMenu #${timeContext.monthName}Specials #FreshIngredients #SpringFlavors #Restaurant #LocalFood #Seasonal #NewMenu #SpringVibes`
+      }
+    } else if (industry.includes('retail') || industry.includes('fashion')) {
+      return {
+        title: 'Spring Collection Launch',
+        caption: `🌺 Spring into style! Our new ${timeContext.monthName} collection is here with fresh colors and trending styles. Perfect for the warmer days ahead! What's your spring style? 👗`,
+        hashtags: `#SpringCollection #NewArrivals #${timeContext.monthName}Fashion #SpringStyle #FreshLooks #Trending #Fashion #SpringColors #StyleUpdate #NewSeason`
+      }
+    }
+  }
+  
+  // Add more seasonal content for other months and industries
+  return null
+}
+
+// Predefined post ideas for different business categories (fallback)
 const postIdeasDatabase = {
   restaurant: [
     {
@@ -169,7 +273,7 @@ const postIdeasDatabase = {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { category } = body
+    const { category, businessId } = body
 
     if (!category) {
       return NextResponse.json(
@@ -178,41 +282,88 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Normalize category to lowercase
-    const normalizedCategory = category.toLowerCase()
-
-    // Get ideas for the category, fallback to general business ideas
-    let ideas = postIdeasDatabase[normalizedCategory as keyof typeof postIdeasDatabase]
+    // Get time context for personalization
+    const timeContext = getTimeContext()
     
-    if (!ideas) {
-      // Fallback to general business ideas if category not found
-      ideas = [
-        {
-          title: "Monday Motivation",
-          caption: "🌟 New week, new opportunities! What goals are you setting for yourself this week? Remember, every small step counts towards your bigger dreams. Let's make it happen! 💪",
-          hashtags: "#MondayMotivation #NewWeek #NewOpportunities #Goals #SmallSteps #BiggerDreams #MakeItHappen #Motivation #Success #Growth"
-        },
-        {
-          title: "Behind the Scenes",
-          caption: "👀 Ever wondered what goes on behind the scenes? Here's a glimpse into our daily operations and the hard work that goes into serving you better every day! ✨",
-          hashtags: "#BehindTheScenes #DailyOperations #HardWork #ServingYou #EveryDay #Dedication #TeamWork #Business #Quality #Service"
-        },
-        {
-          title: "Customer Appreciation",
-          caption: "❤️ Thank you to all our amazing customers! Your support and feedback help us grow and improve every day. We're grateful to be part of your journey! 🙏",
-          hashtags: "#CustomerAppreciation #AmazingCustomers #Support #Feedback #GrowAndImprove #Grateful #YourJourney #ThankYou #Community #Blessed"
+    // Try to get business data and catalogue for personalization
+    let business = null
+    let catalogueItems: any[] = []
+    
+    if (businessId) {
+      try {
+        business = await prisma.business.findUnique({
+          where: { id: businessId }
+        })
+        
+        if (business) {
+          // Parse catalogue from JSON field if available
+          try {
+            const businessWithCatalogue = business as any
+            if (businessWithCatalogue.catalogue) {
+              catalogueItems = JSON.parse(businessWithCatalogue.catalogue)
+            }
+          } catch (catalogueError) {
+            console.log('Could not parse catalogue items:', catalogueError)
+            catalogueItems = []
+          }
         }
-      ]
+      } catch (error) {
+        console.log('Could not fetch business data for personalization:', error)
+      }
     }
 
-    // Randomly select 3 ideas
-    const shuffled = [...ideas].sort(() => 0.5 - Math.random())
-    const selectedIdeas = shuffled.slice(0, 3)
+    let ideas: any[] = []
+
+    // Generate personalized ideas if we have business data
+    if (business && catalogueItems.length > 0) {
+      ideas = generatePersonalizedIdeas(business, catalogueItems, timeContext)
+    }
+
+    // If we don't have enough personalized ideas, supplement with category-based ideas
+    if (ideas.length < 3) {
+      const normalizedCategory = category.toLowerCase()
+      let categoryIdeas = postIdeasDatabase[normalizedCategory as keyof typeof postIdeasDatabase]
+      
+      if (!categoryIdeas) {
+        // Fallback to general business ideas if category not found
+        categoryIdeas = [
+          {
+            title: "Monday Motivation",
+            caption: "🌟 New week, new opportunities! What goals are you setting for yourself this week? Remember, every small step counts towards your bigger dreams. Let's make it happen! 💪",
+            hashtags: "#MondayMotivation #NewWeek #NewOpportunities #Goals #SmallSteps #BiggerDreams #MakeItHappen #Motivation #Success #Growth"
+          },
+          {
+            title: "Behind the Scenes",
+            caption: "👀 Ever wondered what goes on behind the scenes? Here's a glimpse into our daily operations and the hard work that goes into serving you better every day! ✨",
+            hashtags: "#BehindTheScenes #DailyOperations #HardWork #ServingYou #EveryDay #Dedication #TeamWork #Business #Quality #Service"
+          },
+          {
+            title: "Customer Appreciation",
+            caption: "❤️ Thank you to all our amazing customers! Your support and feedback help us grow and improve every day. We're grateful to be part of your journey! 🙏",
+            hashtags: "#CustomerAppreciation #AmazingCustomers #Support #Feedback #GrowAndImprove #Grateful #YourJourney #ThankYou #Community #Blessed"
+          }
+        ]
+      }
+
+      // Add category ideas to fill up to 3 total
+      const shuffled = [...categoryIdeas].sort(() => 0.5 - Math.random())
+      const neededIdeas = 3 - ideas.length
+      ideas = [...ideas, ...shuffled.slice(0, neededIdeas)]
+    }
+
+    // Ensure we have exactly 3 ideas
+    const finalIdeas = ideas.slice(0, 3)
 
     return NextResponse.json({
       success: true,
-      category: normalizedCategory,
-      ideas: selectedIdeas
+      category: category.toLowerCase(),
+      personalized: business !== null,
+      timeContext: {
+        timeOfDay: timeContext.timeOfDay,
+        dayName: timeContext.dayName,
+        monthName: timeContext.monthName
+      },
+      ideas: finalIdeas
     })
 
   } catch (error) {
@@ -225,16 +376,100 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url)
-  const category = searchParams.get('category')
+  try {
+    const { searchParams } = new URL(request.url)
+    const category = searchParams.get('category') || 'general'
+    const businessId = searchParams.get('businessId')
 
-  if (!category) {
+    // Get time context for personalization
+    const timeContext = getTimeContext()
+    
+    // Try to get business data and catalogue for personalization
+    let business = null
+    let catalogueItems: any[] = []
+    
+    if (businessId) {
+      try {
+        business = await prisma.business.findUnique({
+          where: { id: businessId }
+        })
+        
+        if (business) {
+          // Parse catalogue from JSON field if available
+          try {
+            const businessWithCatalogue = business as any
+            if (businessWithCatalogue.catalogue) {
+              catalogueItems = JSON.parse(businessWithCatalogue.catalogue)
+            }
+          } catch (catalogueError) {
+            console.log('Could not parse catalogue items:', catalogueError)
+            catalogueItems = []
+          }
+        }
+      } catch (error) {
+        console.log('Could not fetch business data for personalization:', error)
+      }
+    }
+
+    let ideas: any[] = []
+
+    // Generate personalized ideas if we have business data
+    if (business && catalogueItems.length > 0) {
+      ideas = generatePersonalizedIdeas(business, catalogueItems, timeContext)
+    }
+
+    // If we don't have enough personalized ideas, supplement with category-based ideas
+    if (ideas.length < 3) {
+      const normalizedCategory = category.toLowerCase()
+      let categoryIdeas = postIdeasDatabase[normalizedCategory as keyof typeof postIdeasDatabase]
+      
+      if (!categoryIdeas) {
+        // Fallback to general business ideas if category not found
+        categoryIdeas = [
+          {
+            title: "Monday Motivation",
+            caption: "🌟 New week, new opportunities! What goals are you setting for yourself this week? Remember, every small step counts towards your bigger dreams. Let's make it happen! 💪",
+            hashtags: "#MondayMotivation #NewWeek #NewOpportunities #Goals #SmallSteps #BiggerDreams #MakeItHappen #Motivation #Success #Growth"
+          },
+          {
+            title: "Behind the Scenes",
+            caption: "👀 Ever wondered what goes on behind the scenes? Here's a glimpse into our daily operations and the hard work that goes into serving you better every day! ✨",
+            hashtags: "#BehindTheScenes #DailyOperations #HardWork #ServingYou #EveryDay #Dedication #TeamWork #Business #Quality #Service"
+          },
+          {
+            title: "Customer Appreciation",
+            caption: "❤️ Thank you to all our amazing customers! Your support and feedback help us grow and improve every day. We're grateful to be part of your journey! 🙏",
+            hashtags: "#CustomerAppreciation #AmazingCustomers #Support #Feedback #GrowAndImprove #Grateful #YourJourney #ThankYou #Community #Blessed"
+          }
+        ]
+      }
+
+      // Add category ideas to fill up to 3 total
+      const shuffled = [...categoryIdeas].sort(() => 0.5 - Math.random())
+      const neededIdeas = 3 - ideas.length
+      ideas = [...ideas, ...shuffled.slice(0, neededIdeas)]
+    }
+
+    // Ensure we have exactly 3 ideas
+    const finalIdeas = ideas.slice(0, 3)
+
+    return NextResponse.json({
+      success: true,
+      category: category.toLowerCase(),
+      personalized: business !== null,
+      timeContext: {
+        timeOfDay: timeContext.timeOfDay,
+        dayName: timeContext.dayName,
+        monthName: timeContext.monthName
+      },
+      ideas: finalIdeas
+    })
+
+  } catch (error) {
+    console.error('Error generating post ideas:', error)
     return NextResponse.json(
-      { error: 'Business category is required' },
-      { status: 400 }
+      { error: 'Internal server error' },
+      { status: 500 }
     )
   }
-
-  // Reuse the POST logic for GET requests
-  return POST(request)
 }

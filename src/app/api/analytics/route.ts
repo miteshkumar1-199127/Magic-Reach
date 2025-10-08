@@ -7,11 +7,50 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const businessId = searchParams.get('businessId')
+    const userId = searchParams.get('userId')
     const timeRange = searchParams.get('timeRange') || '30' // days
 
-    if (!businessId) {
+    // Support both userId and businessId for backward compatibility
+    let whereClause: any = {
+      status: 'published'
+    }
+    
+    if (userId) {
+      // Find posts through user's businesses
+      const userBusinesses = await prisma.business.findMany({
+        where: { userId },
+        select: { id: true }
+      })
+      
+      if (userBusinesses.length > 0) {
+        whereClause.businessId = {
+          in: userBusinesses.map(b => b.id)
+        }
+      } else {
+        // If user has no businesses, return empty analytics
+        return NextResponse.json({
+          success: true,
+          data: {
+            totals: {
+              impressions: 0,
+              likes: 0,
+              comments: 0,
+              clicks: 0,
+              posts: 0,
+              engagementRate: 0
+            },
+            platformStats: {},
+            topPosts: [],
+            dailyAnalytics: [],
+            timeRange: parseInt(timeRange)
+          }
+        })
+      }
+    } else if (businessId) {
+      whereClause.businessId = businessId
+    } else {
       return NextResponse.json(
-        { error: 'Business ID is required' },
+        { error: 'Either userId or businessId is required' },
         { status: 400 }
       )
     }
@@ -19,16 +58,14 @@ export async function GET(request: NextRequest) {
     const daysAgo = parseInt(timeRange)
     const startDate = new Date()
     startDate.setDate(startDate.getDate() - daysAgo)
+    
+    whereClause.publishedAt = {
+      gte: startDate
+    }
 
     // Get published posts with analytics
     const publishedPosts = await prisma.post.findMany({
-      where: {
-        businessId,
-        status: 'published',
-        publishedAt: {
-          gte: startDate
-        }
-      },
+      where: whereClause,
       include: {
         schedules: {
           where: {
@@ -63,7 +100,14 @@ export async function GET(request: NextRequest) {
       : '0.00'
 
     // Group by platform
-    const platformStats = {}
+    const platformStats: Record<string, {
+      posts: number;
+      impressions: number;
+      likes: number;
+      comments: number;
+      clicks: number;
+    }> = {}
+    
     publishedPosts.forEach(post => {
       const platforms = JSON.parse(post.platforms)
       const platformCount = platforms.length

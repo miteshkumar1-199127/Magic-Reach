@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 
 interface PostIdea {
@@ -9,10 +9,22 @@ interface PostIdea {
   hashtags: string
 }
 
+interface PersonalizationInfo {
+  personalized: boolean
+  timeContext: {
+    timeOfDay: string
+    dayName: string
+    monthName: string
+  }
+}
+
 export default function IdeasPage() {
   const [selectedCategory, setSelectedCategory] = useState('')
   const [ideas, setIdeas] = useState<PostIdea[]>([])
   const [loading, setLoading] = useState(false)
+  const [businessId, setBusinessId] = useState<string | null>(null)
+  const [businessName, setBusinessName] = useState<string>('')
+  const [personalizationInfo, setPersonalizationInfo] = useState<PersonalizationInfo | null>(null)
 
   const categories = [
     { id: 'restaurant', name: 'Restaurant', icon: '🍽️' },
@@ -23,23 +35,73 @@ export default function IdeasPage() {
     { id: 'technology', name: 'Technology', icon: '💻' }
   ]
 
+  // Fetch business data on component mount
+  useEffect(() => {
+    const fetchBusinessData = async () => {
+      try {
+        // Try to get business ID from localStorage first
+        const storedBusinessId = localStorage.getItem('businessId')
+        const storedBusinessData = localStorage.getItem('businessData')
+        
+        if (storedBusinessId && storedBusinessData) {
+          setBusinessId(storedBusinessId)
+          const businessData = JSON.parse(storedBusinessData)
+          setBusinessName(businessData.name || '')
+          
+          // Auto-select category based on business industry
+          if (businessData.industry) {
+            const industry = businessData.industry.toLowerCase()
+            if (industry.includes('restaurant') || industry.includes('food')) {
+              setSelectedCategory('restaurant')
+            } else if (industry.includes('retail') || industry.includes('e-commerce')) {
+              setSelectedCategory('retail')
+            } else if (industry.includes('fitness') || industry.includes('sports')) {
+              setSelectedCategory('fitness')
+            } else if (industry.includes('beauty') || industry.includes('personal care')) {
+              setSelectedCategory('beauty')
+            } else if (industry.includes('technology')) {
+              setSelectedCategory('technology')
+            } else {
+              setSelectedCategory('services')
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching business data:', error)
+      }
+    }
+
+    fetchBusinessData()
+  }, [])
+
   const generateIdeas = async () => {
     if (!selectedCategory) return
 
     setLoading(true)
     try {
+      const requestBody: any = { category: selectedCategory }
+      
+      // Add business ID for personalization if available
+      if (businessId) {
+        requestBody.businessId = businessId
+      }
+
       const response = await fetch('/api/ai/ideas', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ category: selectedCategory })
+        body: JSON.stringify(requestBody)
       })
 
       const data = await response.json()
 
       if (response.ok) {
         setIdeas(data.ideas)
+        setPersonalizationInfo({
+          personalized: data.personalized || false,
+          timeContext: data.timeContext || { timeOfDay: 'day', dayName: 'Today', monthName: 'This Month' }
+        })
       } else {
         alert('Error generating ideas: ' + data.error)
       }
@@ -66,6 +128,21 @@ export default function IdeasPage() {
           <p className="text-gray-600 mt-2">
             Get AI-powered post ideas tailored to your business category.
           </p>
+          {businessName && (
+            <div className="mt-4 p-4 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg">
+              <div className="flex items-center gap-2">
+                <div className="text-blue-600">✨</div>
+                <div>
+                  <p className="text-sm font-medium text-blue-900">
+                    Personalized for {businessName}
+                  </p>
+                  <p className="text-xs text-blue-700">
+                    Ideas will be customized based on your business profile and catalogue
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Category Selection */}
@@ -102,9 +179,31 @@ export default function IdeasPage() {
         {/* Generated Ideas */}
         {ideas.length > 0 && (
           <div className="space-y-6">
-            <h2 className="text-xl font-semibold text-gray-900">
-              Generated Ideas for {categories.find(c => c.id === selectedCategory)?.name}
-            </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <h2 className="text-xl font-semibold text-gray-900">
+                Generated Ideas for {categories.find(c => c.id === selectedCategory)?.name}
+              </h2>
+              
+              {personalizationInfo && (
+                <div className="flex items-center gap-4 text-sm">
+                  {personalizationInfo.personalized ? (
+                    <div className="flex items-center gap-2 px-3 py-1 bg-green-100 text-green-800 rounded-full">
+                      <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                      <span className="font-medium">Personalized</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 px-3 py-1 bg-gray-100 text-gray-600 rounded-full">
+                      <div className="w-2 h-2 bg-gray-400 rounded-full"></div>
+                      <span className="font-medium">Generic</span>
+                    </div>
+                  )}
+                  
+                  <div className="text-gray-500">
+                    {personalizationInfo.timeContext.dayName} {personalizationInfo.timeContext.timeOfDay}
+                  </div>
+                </div>
+              )}
+            </div>
             
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {ideas.map((idea, index) => (

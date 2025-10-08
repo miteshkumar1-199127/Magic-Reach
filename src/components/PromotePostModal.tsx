@@ -23,7 +23,20 @@ export default function PromotePostModal({
   onClose, 
   onSuccess 
 }: PromotePostModalProps) {
-  const [selectedPlatform, setSelectedPlatform] = useState(post.platforms[0] || 'facebook')
+  // Safely parse platforms
+  const parsedPlatforms = (() => {
+    try {
+      if (typeof post.platforms === 'string') {
+        return JSON.parse(post.platforms)
+      }
+      return Array.isArray(post.platforms) ? post.platforms : ['facebook']
+    } catch (error) {
+      console.error('Error parsing platforms:', error)
+      return ['facebook']
+    }
+  })()
+
+  const [selectedPlatform, setSelectedPlatform] = useState(parsedPlatforms[0] || 'facebook')
   const [budget, setBudget] = useState(10)
   const [duration, setDuration] = useState(7)
   const [location, setLocation] = useState('')
@@ -186,7 +199,7 @@ export default function PromotePostModal({
             <h3 className="font-semibold text-gray-900 mb-2">{post.title}</h3>
             <p className="text-gray-600 text-sm mb-3">{post.caption.substring(0, 150)}...</p>
             <div className="flex gap-2">
-              {post.platforms.map(platform => (
+              {parsedPlatforms.map(platform => (
                 <span key={platform} className={`px-2 py-1 rounded text-xs ${getPlatformColor(platform)}`}>
                   {platform}
                 </span>
@@ -205,7 +218,7 @@ export default function PromotePostModal({
                   Choose Platform
                 </label>
                 <div className="grid grid-cols-1 gap-2">
-                  {post.platforms.map(platform => (
+                  {parsedPlatforms.map((platform: string) => (
                     <label key={platform} className="flex items-center">
                       <input
                         type="radio"

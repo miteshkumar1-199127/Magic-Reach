@@ -42,6 +42,8 @@ model User {
   name          String?
   email         String     @unique
   password      String?
+  company       String?
+  phone         String?
   emailVerified DateTime?
   image         String?
   accounts      Account[]
@@ -62,18 +64,37 @@ model VerificationToken {
 model Business {
   id               String             @id @default(cuid())
   name             String
-  category         String             // e.g., 'restaurant', 'retail', 'services', etc.
-  language         String             @default("en") // ISO language code
-  description      String?
+  industry         String             // Business industry from onboarding
+  description      String
   website          String?
-  userId           String
+  socialGoals      String             // JSON array of social media goals
+  targetAudience   String             // Target audience description
+  contentTypes     String             // JSON array of preferred content types
+  catalogue        String?            // JSON array of products/services
+  userId           String             // Required - each business must belong to a user
   user             User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   posts            Post[]
   schedules        Schedule[]
   analyticsSnapshots AnalyticsSnapshot[]
   adCampaigns      AdCampaign[]
+  catalogueItems   CatalogueItem[]
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
+}
+
+model CatalogueItem {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  category    String?  // Product category
+  price       Float?   // Optional price
+  imageUrl    String?  // Optional product image
+  tags        String?  // JSON array of tags for better matching
+  isActive    Boolean  @default(true)
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
 model Post {

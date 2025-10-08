@@ -1,9 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef, useEffect } from 'react'
+import { useSession } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
 
+interface PostIdea {
+  title: string
+  caption: string
+  hashtags: string
+}
+
 export default function ComposePage() {
+  const { data: session } = useSession()
   const [formData, setFormData] = useState({
     title: '',
     caption: '',
@@ -14,6 +22,50 @@ export default function ComposePage() {
   })
 
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [uploadedImage, setUploadedImage] = useState<File | null>(null)
+  const [imagePreview, setImagePreview] = useState<string>('')
+  const [userBusinessId, setUserBusinessId] = useState<string>('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Get user's business ID
+  useEffect(() => {
+    const fetchUserBusiness = async () => {
+      if (session?.user?.id) {
+        try {
+          const response = await fetch(`/api/business?userId=${session.user.id}`)
+          if (response.ok) {
+            const data = await response.json()
+            if (data.businesses && data.businesses.length > 0) {
+              setUserBusinessId(data.businesses[0].id)
+            }
+          }
+        } catch (error) {
+          console.error('Error fetching user business:', error)
+        }
+      }
+    }
+    
+    fetchUserBusiness()
+  }, [session])
+
+  // Check for selected idea from localStorage on component mount
+  useEffect(() => {
+    const selectedIdea = localStorage.getItem('selectedIdea')
+    if (selectedIdea) {
+      try {
+        const idea: PostIdea = JSON.parse(selectedIdea)
+        setFormData(prev => ({
+          ...prev,
+          title: idea.title,
+          caption: `${idea.caption}\n\n${idea.hashtags}`
+        }))
+        // Clear the localStorage after using the idea
+        localStorage.removeItem('selectedIdea')
+      } catch (error) {
+        console.error('Error parsing selected idea:', error)
+      }
+    }
+  }, [])
 
   const platforms = [
     { id: 'instagram', name: 'Instagram', color: 'bg-pink-500' },
@@ -30,6 +82,44 @@ export default function ComposePage() {
     }))
   }
 
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file) {
+      // Validate file type
+      if (!file.type.startsWith('image/')) {
+        alert('Please select an image file')
+        return
+      }
+
+      // Validate file size (max 5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Image size should be less than 5MB')
+        return
+      }
+
+      setUploadedImage(file)
+      
+      // Create preview URL
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const result = e.target?.result as string
+        setImagePreview(result)
+        // Update mediaUrl with the data URL for now
+        setFormData(prev => ({ ...prev, mediaUrl: result }))
+      }
+      reader.readAsDataURL(file)
+    }
+  }
+
+  const removeImage = () => {
+    setUploadedImage(null)
+    setImagePreview('')
+    setFormData(prev => ({ ...prev, mediaUrl: '' }))
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
   const handleSubmit = async (action: 'draft' | 'schedule' | 'publish') => {
     setIsSubmitting(true)
     
@@ -40,7 +130,7 @@ export default function ComposePage() {
         status: action === 'draft' ? 'draft' : action === 'schedule' ? 'scheduled' : 'published',
         scheduledAt: action === 'schedule' ? formData.scheduledAt : null,
         publishedAt: action === 'publish' ? new Date().toISOString() : null,
-        businessId: formData.businessId || 'demo-business-id' // For demo purposes
+        businessId: userBusinessId || formData.businessId || session?.user?.id || 'demo-business-id'
       }
 
       const response = await fetch('/api/posts', {
@@ -69,6 +159,12 @@ export default function ComposePage() {
           scheduledAt: '',
           businessId: ''
         })
+        // Reset image upload state
+        setUploadedImage(null)
+        setImagePreview('')
+        if (fileInputRef.current) {
+          fileInputRef.current.value = ''
+        }
       }
     } catch (error) {
       console.error('Error submitting post:', error)
@@ -128,19 +224,74 @@ export default function ComposePage() {
                 </p>
               </div>
 
-              {/* Media URL Field */}
+              {/* Image Upload Field */}
               <div>
-                <label htmlFor="mediaUrl" className="block text-sm font-medium text-gray-700 mb-2">
-                  Media URL (Optional)
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Upload Image (Optional)
                 </label>
-                <input
-                  type="url"
-                  id="mediaUrl"
-                  value={formData.mediaUrl}
-                  onChange={(e) => setFormData(prev => ({ ...prev, mediaUrl: e.target.value }))}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  placeholder="https://example.com/image.jpg"
-                />
+                
+                {!imagePreview ? (
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-gray-400 transition-colors">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageUpload}
+                      className="hidden"
+                      id="image-upload"
+                    />
+                    <label
+                      htmlFor="image-upload"
+                      className="cursor-pointer flex flex-col items-center"
+                    >
+                      <svg
+                        className="w-12 h-12 text-gray-400 mb-4"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                        />
+                      </svg>
+                      <p className="text-sm text-gray-600 mb-2">
+                        <span className="font-medium text-blue-600 hover:text-blue-500">
+                          Click to upload
+                        </span>{' '}
+                        or drag and drop
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        PNG, JPG, GIF up to 5MB
+                      </p>
+                    </label>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <img
+                      src={imagePreview}
+                      alt="Uploaded preview"
+                      className="w-full max-w-md h-auto rounded-lg border border-gray-300"
+                    />
+                    <button
+                      type="button"
+                      onClick={removeImage}
+                      className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600 transition-colors"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                    <div className="mt-2 flex items-center text-sm text-gray-600">
+                      <span className="font-medium">{uploadedImage?.name}</span>
+                      <span className="ml-2">
+                        ({uploadedImage ? (uploadedImage.size / 1024 / 1024).toFixed(2) : '0'} MB)
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Platform Selection */}
@@ -244,15 +395,12 @@ export default function ComposePage() {
                 {formData.caption && (
                   <p className="text-gray-700 whitespace-pre-wrap">{formData.caption}</p>
                 )}
-                {formData.mediaUrl && (
+                {imagePreview && (
                   <div className="mt-3">
                     <img
-                      src={formData.mediaUrl}
+                      src={imagePreview}
                       alt="Post media"
-                      className="max-w-full h-auto rounded-lg"
-                      onError={(e) => {
-                        e.currentTarget.style.display = 'none'
-                      }}
+                      className="max-w-full h-auto rounded-lg border border-gray-200"
                     />
                   </div>
                 )}

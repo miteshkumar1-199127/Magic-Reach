@@ -32,7 +32,7 @@ git config --global user.email "your.email@example.com"
 Navigate to your project folder and initialize Git:
 
 ```bash
-cd "smb-social-assistant"
+cd "/c/Users/miteskum/Social Media Growth SMB/smb-social-assistant"
 git init
 ```
 
